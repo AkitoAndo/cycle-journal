@@ -11,6 +11,10 @@ COPY pyproject.toml uv.lock* ./
 # Install dependencies
 RUN uv sync --frozen --no-dev --no-install-project
 
+# Cache Janome's large Python dictionary modules in the image. Compiling them
+# on the first coach request can exhaust a Cloud Run instance's memory.
+RUN .venv/bin/python -c "from janome.tokenizer import Tokenizer; Tokenizer()"
+
 # Copy application
 COPY app/ app/
 
