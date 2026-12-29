@@ -2,10 +2,19 @@ import SwiftUI
 
 struct TreowAppIcon: View {
     let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        Image("CycleIcon").renderingMode(.original).resizable().scaledToFit()
-            .frame(width:size,height:size)
-            .clipShape(RoundedRectangle(cornerRadius:size * 0.225,style:.continuous))
+        let ink = scheme == .dark
+            ? Color(red:0.91,green:0.82,blue:0.68)
+            : Color(red:0.31,green:0.22,blue:0.16)
+        ink.frame(width:size,height:size)
+            .mask {
+                Image("CycleIcon").renderingMode(.original).resizable().scaledToFit()
+                    .saturation(0).contrast(1.85).colorInvert()
+                    .compositingGroup().luminanceToAlpha()
+            }
+            .accessibilityElement(children:.ignore)
             .accessibilityLabel("Treow")
     }
 }

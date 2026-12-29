@@ -152,11 +152,7 @@ struct CoachHomeView: View {
             haloRing(phase: p * 0.96, growth: 0.55, maxOpacity: 0.16)
             haloRing(phase: p,        growth: 0.35, maxOpacity: 0.22)
 
-            Image("CycleIcon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 120, height: 120)
-                .clipShape(Circle())
+            TreowAppIcon(size: 120)
                 .scaleEffect(1.0 + 0.05 * p)
                 // 吸うときにふわっと明るくなるグロウ
                 .shadow(

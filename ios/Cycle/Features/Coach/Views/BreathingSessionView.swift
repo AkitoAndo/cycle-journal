@@ -161,11 +161,7 @@ struct BreathingSessionView: View {
                 .frame(width: 156, height: 156)
                 .scaleEffect(scale)
 
-            Image("CycleIcon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 72, height: 72)
-                .clipShape(Circle())
+            TreowAppIcon(size: 72)
                 .opacity(0.94)
                 // サークルより控えめに連動して奥行きを出す
                 .scaleEffect(1.0 + (scale - 1.0) * 0.3)
