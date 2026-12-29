@@ -245,6 +245,19 @@ final class JournalViewModel: ObservableObject {
         }
     }
 
+    func storeWorkspaceEntry(id: UUID, text: String, date: Date, memo: Bool) {
+        if let i = entries.firstIndex(where: { $0.id == id }) {
+            entries[i].tags.removeAll { $0 == "メモ" }
+            if memo { entries[i].tags.append("メモ") }
+            entries[i].text = text
+            entries[i].deletedAt = nil
+            entries[i].touch()
+        } else {
+            entries.append(JournalEntry(id: id, date: date, text: text, tags: memo ? ["メモ"] : [], updatedAt: Date()))
+        }
+        persist()
+    }
+
     /// エントリを更新
     func updateEntry(_ entry: JournalEntry, newText: String, newTags: [String]) {
         guard let index = findEntryIndex(entry) else { return }

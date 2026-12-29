@@ -85,7 +85,9 @@ class CoachService {
                             )
                         }
                     }
-                    continuation.finish()
+                    // Only the server's done event above confirms a complete response.
+                    try Task.checkCancellation()
+                    throw APIError.networkError(URLError(.networkConnectionLost))
                 } catch {
                     continuation.finish(throwing: error)
                 }

@@ -405,32 +405,17 @@ class APIClient {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var request = request
-                    let (bytes, response) = try await streamingSession.bytes(for: request)
-
+                    var (bytes, response) = try await streamingSession.bytes(for: request)
                     if requiresAuth,
-                       let http = response as? HTTPURLResponse,
-                       http.statusCode == 401,
+                       (response as? HTTPURLResponse)?.statusCode == 401,
                        let refresher = tokenRefresher {
-                        do {
-                            let newToken = try await refreshCoordinator.refresh(using: refresher)
-                            request.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
-                            let (retryBytes, retryResponse) = try await streamingSession.bytes(for: request)
-                            try Self.validateStreamingResponse(retryResponse)
-                            for try await line in retryBytes.lines {
-                                if Task.isCancelled { break }
-                                continuation.yield(line)
-                            }
-                            continuation.finish()
-                            return
-                        } catch {
-                            try Self.validateStreamingResponse(response)
-                        }
+                        var retry = request
+                        let token = try await refreshCoordinator.refresh(using: refresher)
+                        retry.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                        (bytes, response) = try await streamingSession.bytes(for: retry)
                     }
-
                     try Self.validateStreamingResponse(response)
-                    for try await line in bytes.lines {
-                        if Task.isCancelled { break }
+                    try await Self.readSSELines(bytes) { line in
                         continuation.yield(line)
                     }
                     continuation.finish()
@@ -446,6 +431,29 @@ class APIClient {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    // Foundation's AsyncBytes.lines skips empty lines, which delimit SSE events.
+    static func readSSELines<Bytes: AsyncSequence>(
+        _ bytes: Bytes, emit: (String) -> Void
+    ) async throws where Bytes.Element == UInt8 {
+        var buffer: [UInt8] = []
+        var afterCR = false
+        for try await byte in bytes {
+            try Task.checkCancellation()
+            if byte == 10 && afterCR {
+                afterCR = false
+                continue
+            }
+            afterCR = byte == 13
+            if afterCR || byte == 10 {
+                emit(String(decoding: buffer, as: UTF8.self))
+                buffer.removeAll(keepingCapacity: true)
+            } else {
+                buffer.append(byte)
+            }
+        }
+        if !buffer.isEmpty { emit(String(decoding: buffer, as: UTF8.self)) }
     }
 
     private static func validateStreamingResponse(_ response: URLResponse) throws {

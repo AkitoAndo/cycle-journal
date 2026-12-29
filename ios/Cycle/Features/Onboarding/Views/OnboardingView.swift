@@ -222,12 +222,7 @@ struct OnboardingView: View {
 
                 // Icon
                 if page.useAppIcon {
-                    Image("CycleIcon")
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 120, height: 120)
-                        .clipShape(Circle())
-                        .shadow(color: DesignSystem.Colors.accent.opacity(0.2), radius: 20)
+                    TreowAppIcon(size:100)
                 } else if let icon = page.icon {
                     IconCircle(icon: icon, size: 100, color: DesignSystem.Colors.accent)
                 }
