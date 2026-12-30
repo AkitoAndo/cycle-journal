@@ -22,8 +22,8 @@ struct SignInView: View {
                     }
                     Spacer(minLength:20)
                     TreowAppIcon(size:88)
-                    Text("サインインして、書き始める").font(.title2.bold()).multilineTextAlignment(.center)
-                    Text("記録を保存して、ほかの端末でも読み返せます。")
+                    GuidedText(text:"サインインして、書き始める",delay:180).font(.title2.bold()).multilineTextAlignment(.center)
+                    GuidedText(text:"記録を保存して、ほかの端末でも読み返せます。",delay:1000)
                         .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Spacer(minLength:32)
                     if let error=authStore.error { Text(error).foregroundStyle(.red).font(.footnote) }

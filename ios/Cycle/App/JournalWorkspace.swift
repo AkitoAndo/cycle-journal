@@ -15,21 +15,41 @@ struct JournalWorkspace: View {
     var finishPractice: (() -> Void)? = nil
     var replay = false
     private var practicing: Bool { finishPractice != nil }
-    private var practiceHint: String {
-        switch notes.count {
-        case 0: return "下の矢印で、日記を送ってみましょう。"
-        case 1: return "次はメモです。書き換えても試せます。"
-        case 2: return "同じ欄から相談できます。返信はサンプルです。"
-        default: return "下の時計で、今の記録を振り返れます。"
+    var plan:[Lesson] = []
+    var backToChoice:(()->Void)? = nil
+    @State private var exercise = 0
+    private var reviewing:Bool { practicing && exercise >= plan.count }
+    private var practiceHeader: some View {
+        VStack(spacing:6) {
+            LessonProgress(step:page==1 && reviewing ? 6:min(5,exercise+2)){finishPractice?()}
+            if page==0 && !typing {
+                if let note=notes.first {
+                    Label(note.chat ? "相談として受け取りました":note.memo ? "メモに振り分けました":"日記に振り分けました",systemImage:"checkmark.circle.fill")
+                        .foregroundStyle(primaryAccent).font(.subheadline).padding(.top,8)
+                }
+                ZStack {
+                    Color.clear.frame(height:42)
+                    if latest == nil || thread.last?.chat != true {
+                    GuidedText(text:reviewing ? "記録を振り返りましょう。":plan[exercise].prompt)
+                        .id(exercise).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                        .padding(.horizontal).padding(.vertical,8)
+                    }
+                }
+            }
         }
     }
-    private var practiceHeader: some View {
-        HStack {
-            Text("お試し中・保存されません").font(.footnote).foregroundStyle(dim)
-            Spacer()
-            Button(replay ? "完了" : (notes.isEmpty ? "スキップ":"はじめる")) { finishPractice?() }
-                .foregroundStyle(primaryAccent).frame(minHeight:44).accessibilityIdentifier("tourSkip")
-        }.padding(.horizontal,22)
+    @ViewBuilder private var lessonFooter:some View {
+        if reviewing && page==1 {
+            GuidedText(text:"練習が終わりました。").font(.headline)
+            Text("日記・メモ・相談を日付ごとに読み返せます。").font(.footnote).foregroundStyle(dim)
+            Button {finishPractice?()} label:{
+                Text(replay ? "完了":"サインインへ").font(.headline).foregroundStyle(primaryAccent)
+                    .frame(maxWidth:.infinity,minHeight:52).glassEffect(.regular.interactive(),in:.capsule)
+            }.accessibilityIdentifier("lessonFinish")
+        } else if !typing && page==0 {
+            Text(reviewing ? "下の時計をタップして、記録を見てみましょう。":exercise==0 ? "下の矢印で例文を送れます。書き換えても大丈夫です。":"練習中の内容は保存されません。")
+                .font(.footnote).foregroundStyle(dim).multilineTextAlignment(.center)
+        }
     }
     @State private var page = 0
     @State private var pins: [UUID] = []
@@ -70,7 +90,7 @@ struct JournalWorkspace: View {
         } catch {storageError=true}
     }
     private func restore(){
-        if practicing { loaded=true;draft="今日は公園を散歩した。";return }
+        if practicing { if !loaded {loaded=true;draft=plan.first?.sample ?? ""};return }
         guard !loaded else{return}
         if FileManager.default.fileExists(atPath:file.path) {
             do {
@@ -94,7 +114,18 @@ struct JournalWorkspace: View {
         else { journal.storeWorkspaceEntry(id:n.id,text:n.text,date:n.date,memo:n.memo) }
     }
     private func requestReply(_ n:Note){
-        if practicing {responses[n.id]=["回答例\nまずはどの時間帯なら、無理なく歩けそうですか？"];return}
+        latest=n.id
+        if practicing {
+            let example: String
+            switch n.text {
+            case "散歩を続けるにはどうしたらいい？": example="どの時間帯なら、無理なく歩けそうですか？"
+            case "朝食のあとなら、少し歩けそう。": example="朝食のあとに玄関まで出てみるのはどうでしょう。気が向いたら、そのまま近所をひと回りできますね。"
+            default: example="もう少し詳しく聞かせてもらえますか？"
+            }
+            responses[n.id,default:[]].append("回答例\n"+example)
+            versions[n.id]=(responses[n.id]?.count ?? 1)-1
+            return
+        }
         guard busy==nil,owner==UserDataScope.activeUserID else{return}
         failed.remove(n.id)
         busy=n.id
@@ -181,7 +212,7 @@ struct JournalWorkspace: View {
         guard !empty,loaded,busy==nil,pending.isEmpty else{return}
         let text=draft
         let previous=thread.last
-        let continuing=previous?.chat==true
+        let continuing=previous?.chat==true && (!practicing || reviewing || plan[exercise] == .reply)
         #if targetEnvironment(simulator)
         let useAI=false
         #else
@@ -194,9 +225,15 @@ struct JournalWorkspace: View {
         notes.insert(n,at:0)
         thread.append(n)
         draft="";typing=false;selected=nil;query="";mode = -1
-        if practicing {
-            if notes.count==1 {draft="明日の朝パンを買う"}
-            if notes.count==2 {draft="散歩を続けるにはどうしたらいい？"}
+        if practicing && !reviewing {
+            let step=plan[exercise]
+            exercise += 1
+            if exercise<plan.count && plan[exercise] == .reply && !n.chat {exercise += 1}
+            if exercise<plan.count {
+                draft=plan[exercise].sample
+                if step == .question && n.text != step.sample && plan[exercise] == .reply {draft=""}
+            }
+            if !n.chat {latest=nil}
         }
         guard useAI else{record(n);return}
         Task { @MainActor in
@@ -310,17 +347,19 @@ struct JournalWorkspace: View {
         let variants=responses[n.id] ?? []
         let total=variants.count
         let index=min(versions[n.id] ?? (total-1),total-1)
-        if busy==n.id {
-            if streaming.isEmpty {ProgressView()} else {Text(streaming).lineSpacing(6)}
-        } else {
-            if failed.contains(n.id) || variants.isEmpty {
+        let receiving = busy == n.id
+        if receiving && streaming.isEmpty { ProgressView() }
+        else {
+            if !receiving && (failed.contains(n.id) || variants.isEmpty) {
                 Text("回答を取得できませんでした。").foregroundStyle(dim)
                 Button("もう一度試す"){requestReply(n)}.disabled(busy != nil)
             }
-            if variants.indices.contains(index) {
-                let reply=variants[index]
+            if receiving || variants.indices.contains(index) {
+                let reply=receiving ? streaming:variants[index]
                 let stored = !practicing && journal.allEntries.contains{$0.tags.contains("相談の回答") && $0.text==reply}
-                Answer(reply:reply,animate:false,quote:insertQuote){
+                Answer(reply:reply,animate:latest==n.id,receiving:receiving,finished:{
+                    if latest==n.id {latest=nil}
+                },quote:insertQuote){
             Button {
                 requestReply(n)
             } label:{ Image(systemName:"arrow.clockwise").frame(width:44,height:44).contentShape(Rectangle()) }
@@ -345,22 +384,29 @@ struct JournalWorkspace: View {
                 Button {latest=nil;versions[n.id]=index+1} label:{Image(systemName:"chevron.right").frame(width:44,height:44)}
                     .disabled(index+1==total).accessibilityLabel("次の回答")
             }
-        }.id(n.text+reply)
+        }.id(receiving ? total:index)
             }
         }
     }
     private struct Answer<Actions:View>:View {
         let reply:String
         let animate:Bool
+        let receiving:Bool
+        let finished:()->Void
+        @Environment(\.accessibilityReduceMotion) private var reduce
+        @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
         let quote:(String)->Void
         @ViewBuilder var actions:()->Actions
-        @State private var count=0
+        @State private var visible=""
         @State private var copied=false
         var body:some View {
             VStack(alignment:.leading,spacing:6){
 
-                if animate && count<reply.count { Text(String(reply.prefix(max(3,count)))).lineSpacing(6) }
-                if !animate || count==reply.count {
+                if receiving || (animate && !reduce && !voiceOver && visible != reply) {
+                    Text(verbatim:reduce || voiceOver || !animate ? reply:visible)
+                        .lineSpacing(6).frame(maxWidth:.infinity,alignment:.leading)
+                        .onTapGesture {visible=reply}
+                } else {
                     Passage(text:reply,quote:quote)
                     HStack(spacing:0){
                     Button {
@@ -371,14 +417,21 @@ struct JournalWorkspace: View {
                     actions()
                     }.foregroundStyle(.secondary)
                 }
-            }.task {
-                if animate {
-                    count=3
-                    while count<reply.count && !Task.isCancelled {
-                        try? await Task.sleep(for:.milliseconds(32))
-                        count=min(count+3,reply.count)
+            }.task(id:reply) {
+                guard animate && !reduce && !voiceOver else {return}
+                if !reply.hasPrefix(visible) {visible=""}
+                let pace=max(8,min(36,4200/max(1,reply.count)))
+                do {
+                    for ch in reply.dropFirst(visible.count) {
+                        try Task.checkCancellation()
+                        if visible==reply {break}
+                        visible.append(ch)
+                        try await Task.sleep(for:.milliseconds("。！？".contains(ch) ? 110:pace))
                     }
-                }
+                } catch {return}
+            }
+            .onChange(of:!receiving && (visible==reply || reduce || voiceOver),initial:true){_,done in
+                if done && animate {finished()}
             }
         }
     }
@@ -493,7 +546,7 @@ struct JournalWorkspace: View {
                     .accessibilityHidden(drawer)
                     .overlay(alignment:.leading) {
                         Color.clear.frame(width:24).contentShape(Rectangle())
-                            .gesture(revealGesture(width:distance),isEnabled: !sorting)
+                            .gesture(revealGesture(width:distance),isEnabled: !sorting && !practicing)
                     }
                 Color.black.opacity(0.56 * progress).ignoresSafeArea()
                     .contentShape(Rectangle()).onTapGesture { drawer=false }
@@ -589,17 +642,17 @@ struct JournalWorkspace: View {
             if sorting { more } else {
             TabView(selection:$page) {
                 writer.tag(0)
-                history.tag(1)
+                if !practicing || reviewing {history.tag(1)}
                 if !practicing {more.tag(2)}
             }.tabViewStyle(.page(indexDisplayMode:.never))
             .onChange(of:page) { typing = false; finding = false; search = false }
             }
             VStack(spacing:14) {
-                if practicing && page==0 && !typing {
-                    Text(practiceHint).font(.footnote).foregroundStyle(dim).multilineTextAlignment(.center)
-                }
-                if page == 0 { composer.opacity(editing == nil ? 1:0) } else if page == 1 { tools } else { finder.opacity(sorting ? 0:1).disabled(sorting) }
-                if !typing && !finding && editing == nil { tabs.opacity(sorting ? 0.3:1).disabled(sorting) }
+                if practicing {lessonFooter}
+                if page == 0 { composer.opacity(editing == nil ? 1:0) }
+                else if page == 1 && !reviewing { tools }
+                else if page == 2 { finder.opacity(sorting ? 0:1).disabled(sorting) }
+                if !typing && !finding && editing == nil && (!practicing || (reviewing && page==0)) { tabs.opacity(sorting ? 0.3:1).disabled(sorting) }
             }.padding(.horizontal,18).padding(.bottom,6).padding(.top,8)
         }
         .background {
@@ -625,13 +678,14 @@ struct JournalWorkspace: View {
     }
     var writer: some View {
         VStack {
-            HStack {
-                drawerButton
-                Spacer()
-            }.padding(.horizontal,24).frame(height:58)
+            if !practicing {
+                HStack {drawerButton;Spacer()}.padding(.horizontal,24).frame(height:58)
+            } else if exercise==0 {
+                HStack {Button("戻る"){backToChoice?()}.frame(minHeight:44);Spacer()}.padding(.horizontal,24)
+            }
             if thread.isEmpty {
                 VStack(spacing:22) {
-                    if logo || practicing { TreowAppIcon(size:68) }
+                    if logo || practicing { TreowAppIcon(size:practicing ? 96:68) }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.bottom,40).contentShape(Rectangle()).onTapGesture{typing.toggle()}
             } else {
                 GeometryReader { geo in
@@ -713,7 +767,7 @@ struct JournalWorkspace: View {
     var history: some View {
         let filtered=self.filtered
         return VStack(alignment:.leading,spacing:0) {
-            HStack(spacing:15){drawerButton;Text(diaryOnly ? "日記":"振り返る").font(.title2.bold());Spacer();if diaryOnly { Button("すべて"){diaryOnly=false} } }.frame(height:58)
+            HStack(spacing:15){if !practicing {drawerButton};Text(diaryOnly ? "日記":"振り返る").font(.title2.bold());Spacer();if diaryOnly { Button("すべて"){diaryOnly=false} } }.frame(height:58)
             ScrollView {
                 if filtered.isEmpty {Text("記録がありません").padding(.top,70)}
                 ForEach(Array(Set(filtered.map{Calendar.current.startOfDay(for:$0.date)})).sorted(by:>),id:\.self) { day in
