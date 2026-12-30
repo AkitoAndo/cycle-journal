@@ -8,12 +8,15 @@
 import SwiftUI
 
 struct ContentView: View {
+    var legacy=false
     @State private var selectedTab = 0
     @EnvironmentObject private var coachStore: CoachStore
     @EnvironmentObject private var journalViewModel: JournalViewModel
     @EnvironmentObject private var authStore: AuthStore
     @EnvironmentObject private var taskViewModel: TaskViewModel
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+
+    @State private var signInRequested=false
 
     /// アプリ起動時のフロー:
     ///
@@ -25,7 +28,17 @@ struct ContentView: View {
     var body: some View {
         Group {
             if !hasCompletedOnboarding {
-                OnboardingView()
+                if #available(iOS 26.0,*) {
+                    if signInRequested {
+                        switch authStore.state {
+                        case .unknown: splashView
+                        case .authenticated: splashView.onAppear {hasCompletedOnboarding=true}
+                        case .unauthenticated: SignInView(onBack:{signInRequested=false})
+                        }
+                    } else {
+                        WorkspaceTour {signInRequested=true}
+                    }
+                } else { OnboardingView() }
             } else {
                 switch authStore.state {
                 case .unknown:
@@ -41,8 +54,11 @@ struct ContentView: View {
 
     @ViewBuilder
     private var authenticatedContent: some View {
-        mainContent
-            .task {
+        Group {
+            if #available(iOS 26.0,*), !legacy, !CommandLine.arguments.contains("--uitesting") {
+                JournalWorkspace().id(UserDataScope.activeUserID)
+            } else { mainContent }
+        }.task {
                 await journalViewModel.syncWithServer()
             }
     }
@@ -115,13 +131,8 @@ private struct SplashView: View {
 
     var body: some View {
         ZStack {
-            DesignSystem.Colors.backgroundGradient.ignoresSafeArea()
-
-            Image("CycleIcon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 96, height: 96)
-                .clipShape(Circle())
+            TreowBackdrop()
+            TreowAppIcon(size:88)
                 .scaleEffect(isBreathing ? 1.06 : 0.98)
                 .onAppear {
                     guard !reduceMotion else { return }
@@ -288,3 +299,5 @@ private struct SettingsView_Placeholder: View {
         }
     }
 }
+
+struct LegacyWorkspace: View { var body:some View {ContentView(legacy:true)} }

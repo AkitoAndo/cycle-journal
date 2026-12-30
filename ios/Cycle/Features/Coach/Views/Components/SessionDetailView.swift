@@ -111,10 +111,6 @@ struct SessionDetailView: View {
     }
 
     private var coachAvatar: some View {
-        Image("CycleIcon")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: 32, height: 32)
-            .clipShape(Circle())
+        TreowAppIcon(size: 32)
     }
 }
