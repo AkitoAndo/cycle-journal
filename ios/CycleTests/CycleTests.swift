@@ -280,6 +280,26 @@ struct JournalViewModelTests {
         JournalStore.savePendingDeletedEntryIDs([])
     }
 
+    @Test func syncIncludesEntriesAddedWhileRequestIsRunning() async {
+        let service = MockJournalSyncer(response: JournalSyncData(
+            journals: [], serverTime: Date(), pushedCount: 0, pulledCount: 0,
+            deletedCount: 0, conflictCount: 0
+        ))
+        let vm = JournalViewModel(journalService: service)
+        let diary = UUID(), memo = UUID()
+        service.onFirstRequest = { [weak vm] in
+            vm?.storeWorkspaceEntry(id: diary, text: "walk", date: Date(), memo: false)
+            vm?.storeWorkspaceEntry(id: memo, text: "milk", date: Date(), memo: true)
+        }
+        APIClient.shared.setAuthToken("test-token")
+        defer { APIClient.shared.setAuthToken(nil) }
+        await vm.syncWithServer()
+        #expect(service.requests.count == 2)
+        #expect(service.requests.last?.contains(diary) == true)
+        #expect(service.requests.last?.contains(memo) == true)
+        #expect(!vm.isSyncing)
+    }
+
     @Test func syncWithServerAddsRemoteEntry() async {
         JournalStore.savePendingDeletedEntryIDs([])
         let id = UUID()
@@ -394,6 +414,8 @@ struct JournalViewModelTests {
 }
 
 private final class MockJournalSyncer: JournalSyncing {
+    var onFirstRequest: (@MainActor () -> Void)?
+    var requests: [[UUID]] = []
     let response: JournalSyncData
 
     init(response: JournalSyncData) {
@@ -405,7 +427,9 @@ private final class MockJournalSyncer: JournalSyncing {
         deletedEntryIds: [UUID],
         lastPulledAt: Date?
     ) async throws -> JournalSyncData {
-        response
+        requests.append(entries.map(\.id))
+        if requests.count == 1 { await onFirstRequest?() }
+        return response
     }
 }
 

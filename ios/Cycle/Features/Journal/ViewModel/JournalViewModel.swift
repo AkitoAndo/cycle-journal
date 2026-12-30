@@ -54,6 +54,8 @@ final class JournalViewModel: ObservableObject {
     private let journalService: JournalSyncing
     private var cancellables = Set<AnyCancellable>()
     private var syncTask: Task<Void, Never>?
+    private var syncRequested = false
+    private var syncGeneration = UUID()
 
     // MARK: - Initialization
 
@@ -88,6 +90,8 @@ final class JournalViewModel: ObservableObject {
 
     private func reloadForCurrentUser() {
         syncTask?.cancel()
+        syncGeneration = UUID()
+        syncRequested = false
         isSyncing = false
         syncError = nil
         reloadData()
@@ -294,28 +298,39 @@ final class JournalViewModel: ObservableObject {
 
     func syncWithServer() async {
         guard APIClient.shared.getAuthToken() != nil else { return }
-        guard !isSyncing else { return }
-
-        isSyncing = true
-        defer { isSyncing = false }
-
-        let pendingDeletedIDs = JournalStore.loadPendingDeletedEntryIDs()
-        do {
-            let response = try await journalService.sync(
-                entries: entries,
-                deletedEntryIds: pendingDeletedIDs,
-                lastPulledAt: JournalStore.loadLastSyncedAt()
-            )
-            mergeServerEntries(response.journals, ignoring: Set(pendingDeletedIDs))
-            JournalStore.savePendingDeletedEntryIDs([])
-            JournalStore.saveLastSyncedAt(response.serverTime)
-            syncError = nil
-            persist(sync: false)
-        } catch let error as APIError where error.isRetryable {
-            syncError = nil
-        } catch {
-            syncError = error.localizedDescription
+        if isSyncing {
+            syncRequested = true
+            return
         }
+
+        let generation = syncGeneration
+        isSyncing = true
+        defer {
+            if generation == syncGeneration { isSyncing = false }
+        }
+
+        repeat {
+            syncRequested = false
+            let pending = JournalStore.loadPendingDeletedEntryIDs()
+            let sent = Set(pending)
+            do {
+                let response = try await journalService.sync(
+                    entries: entries,
+                    deletedEntryIds: pending,
+                    lastPulledAt: JournalStore.loadLastSyncedAt()
+                )
+                guard generation == syncGeneration else { return }
+                let current = JournalStore.loadPendingDeletedEntryIDs()
+                mergeServerEntries(response.journals, ignoring: sent.union(current))
+                JournalStore.savePendingDeletedEntryIDs(current.filter { !sent.contains($0) })
+                JournalStore.saveLastSyncedAt(response.serverTime)
+                syncError = nil
+                persist(sync: false)
+            } catch {
+                guard generation == syncGeneration else { return }
+                syncError = (error as? APIError)?.isRetryable == true ? nil : error.localizedDescription
+            }
+        } while syncRequested && APIClient.shared.getAuthToken() != nil
     }
 
     // MARK: - Tag Management
@@ -468,9 +483,15 @@ final class JournalViewModel: ObservableObject {
 
     private func scheduleSync() {
         guard APIClient.shared.getAuthToken() != nil else { return }
+        if isSyncing {
+            syncRequested = true
+            return
+        }
         syncTask?.cancel()
         syncTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.syncTask = nil
             await self?.syncWithServer()
         }
     }
