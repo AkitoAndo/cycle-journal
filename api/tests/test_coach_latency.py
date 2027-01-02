@@ -43,3 +43,40 @@ def test_rule_logging_excludes_content():
     assert coach._rule_family("new_content_word:private") == "new_content_word"
     assert coach._rule_family("forbidden_phrase:private") == "forbidden"
     assert coach._rule_family("private") == "other"
+
+
+async def test_first_sentence_precedes_completion():
+    async def parts():
+        yield "hello!"
+        yield " second?\n<con"
+        yield "trol>private!"
+
+    sentences = coach._checked_sentences(parts(), None)
+    assert await anext(sentences) == ("hello!", "hello!")
+    assert (await anext(sentences))[0] == "hello! second?"
+    prefix, raw = await anext(sentences)
+    assert prefix is None
+    assert coach._visible(raw) == "hello! second?"
+
+
+async def test_late_safety_failure_keeps_only_sent_prefix():
+    async def parts():
+        yield "聞いているよ。大丈"
+        yield "夫です。"
+
+    safe, final = [item async for item in coach._checked_sentences(parts(), None)]
+    assert safe[0] == "聞いているよ。"
+    assert final[0] is None
+    result = await coach._generate_linted_coach_response(
+        body=coach.CoachRequest(message="test"),
+        history=[],
+        diary_content=None,
+        context_block=None,
+        system_prompt="test",
+        prompt_config={},
+        raw_state=None,
+        initial=final[1],
+        emitted=safe[0],
+    )
+    assert result["visible_response_text"] == safe[0]
+    assert result["coach_control"] is None

@@ -3,7 +3,9 @@
 import asyncio
 import json
 import logging
+import re
 import uuid
+from contextlib import aclosing
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
@@ -19,6 +21,7 @@ from app.services import (
     ai_usage_service,
     coach_phase_service,
     coach_response_lint,
+    coach_routing,
     coach_service,
     context_service,
     prompt_service,
@@ -83,9 +86,7 @@ async def chat(
                 metadata=CoachMetadata(
                     stage=settings.environment,
                     model="server-boundary",
-                    cycle_element=body.context.cycle_element
-                    if body.context
-                    else None,
+                    cycle_element=body.context.cycle_element if body.context else None,
                     detected_emotion=None,
                 ),
             )
@@ -96,6 +97,10 @@ async def chat(
     history, memory_context_block = await _load_context(
         db, messages_ref, user_id, session_id
     )
+    prompt_config = coach_routing.route_config(
+        prompt_config, body.message, history, session_data.get("coach_state")
+    )
+    model = _coach_model(prompt_config)
     phase_context_block = coach_phase_service.build_phase_context(
         session_data,
         config=prompt_config,
@@ -123,7 +128,6 @@ async def chat(
         history=history,
         diary_content=effective_diary_content,
         context_block=context_block,
-        memory_context_block=memory_context_block,
         system_prompt=system_prompt,
         prompt_config=prompt_config,
         raw_state=session_data.get("coach_state"),
@@ -181,7 +185,7 @@ async def chat(
             "role": "assistant",
             "content": visible_response_text,
             "metadata": {
-                "model": settings.claude_model,
+                "model": model,
                 "prompt_version_id": prompt_version_id,
                 "coach_control": coach_control,
                 "created_task_id": created_task_id,
@@ -228,7 +232,7 @@ async def chat(
             session_id=session_id,
             metadata=CoachMetadata(
                 stage=settings.environment,
-                model=settings.claude_model,
+                model=model,
                 cycle_element=final_cycle_element,
                 detected_emotion=detected_emotion,
             ),
@@ -236,15 +240,24 @@ async def chat(
     }
 
 
+def _coach_model(prompt_config: dict[str, Any]) -> str:
+    return (
+        prompt_config.get("gemini_model_coach") or settings.gemini_model_coach
+        if prompt_config.get("use_gemini_fallback", settings.use_gemini_fallback)
+        and not prompt_config.get("use_langgraph")
+        else prompt_config.get("claude_model_coach") or settings.claude_model_coach
+    )
+
+
 async def _load_history(messages_ref) -> list[dict[str, str]]:
-    history_query = messages_ref.order_by("created_at").limit(
+    history_query = messages_ref.order_by("created_at", direction="DESCENDING").limit(
         settings.coach_context_history_max_messages
     )
     history_docs = [doc async for doc in history_query.stream()]
     return context_service.trim_history(
         [
             {"role": doc.get("role"), "content": doc.get("content")}
-            for doc in history_docs
+            for doc in reversed(history_docs)
         ]
     )
 
@@ -368,107 +381,96 @@ def _rule_family(violation: str) -> str:
     return "sentence_length" if violation.startswith("sentence_") else "other"
 
 
+def _visible(raw: str) -> str:
+    # The model appends private control JSON. Never emit even a split opening tag.
+    return re.split(r"<\s*control|</?control>|<[^>]*$", raw, maxsplit=1, flags=re.I)[
+        0
+    ].strip()
+
+
+def _safety(text, state, control=None):
+    return coach_response_lint.lint_visible_response(
+        text, raw_state=state, control=control, safety_only=True
+    )
+
+
 async def _generate_linted_coach_response(
     *,
     body: CoachRequest,
     history: list[dict[str, str]],
     diary_content: str | None,
     context_block: str | None,
-    memory_context_block: str | None,
     system_prompt: str,
     prompt_config: dict[str, Any],
     raw_state: Any,
+    initial: str | None = None,
+    emitted: str = "",
+    attempt_started: float | None = None,
 ) -> dict[str, Any]:
-    attempt_started = perf_counter()
-    generation = await _generate_coach_response(
-        body=body,
-        history=history,
-        diary_content=diary_content,
-        context_block=context_block,
-        system_prompt=system_prompt,
-        prompt_config=prompt_config,
-    )
-    response_text = str(generation["response_text"])
-    visible_text, coach_control = coach_phase_service.extract_control_block(
-        response_text
-    )
-    vocabulary_sources = _vocabulary_sources(
-        body=body,
-        history=history,
-        diary_content=diary_content,
-        memory_context_block=memory_context_block,
-    )
-    lint_violations = coach_response_lint.lint_visible_response(
-        visible_text,
-        raw_state=raw_state,
-        control=coach_control,
-        vocabulary_sources=vocabulary_sources,
-        enable_vocabulary_lint=bool(
-            prompt_config.get("coach_vocabulary_lint_enabled") is True
-        ),
-    )
-    regenerated = False
-
-    if lint_violations:
-        # Only record rule families. Violation details can contain user words.
+    attempt_started = attempt_started or perf_counter()
+    for attempt in range(2):
+        if not attempt and initial is not None:
+            generation = {"response_text": initial}
+        else:
+            generation = await _generate_coach_response(
+                body=body,
+                history=history,
+                diary_content=diary_content,
+                context_block=context_block,
+                system_prompt=system_prompt,
+                prompt_config=prompt_config,
+            )
+        raw = str(generation["response_text"])
+        visible = _visible(raw)
+        _, control = coach_phase_service.extract_control_block(raw)
+        violations = _safety(visible, raw_state, control)
+        if not coach_response_lint.requires_regeneration(violations):
+            if visible:
+                break
+            raise ValueError("Empty coach response")
+        if emitted:
+            # A replacement cannot retract already delivered sentences.
+            visible, control = emitted, None
+            break
+        if attempt:
+            raise ValueError("Unsafe coach response after retry")
         logger.info(
             "coach regeneration",
             extra={
                 "first_attempt_ms": round((perf_counter() - attempt_started) * 1000),
-                "rules": sorted({_rule_family(v) for v in lint_violations}),
+                "rules": sorted({_rule_family(v) for v in violations}),
             },
         )
-        retry_context_block = context_service.join_context_blocks(
-            [
-                context_block,
-                coach_response_lint.build_retry_context(lint_violations),
-            ]
+        context_block = context_service.join_context_blocks(
+            [context_block, coach_response_lint.build_retry_context(violations)]
         )
-        generation = await _generate_coach_response(
-            body=body,
-            history=history,
-            diary_content=diary_content,
-            context_block=retry_context_block,
-            system_prompt=system_prompt,
-            prompt_config=prompt_config,
-        )
-        response_text = str(generation["response_text"])
-        visible_text, coach_control = coach_phase_service.extract_control_block(
-            response_text
-        )
-        regenerated = True
-        lint_violations = coach_response_lint.lint_visible_response(
-            visible_text,
-            raw_state=raw_state,
-            control=coach_control,
-            vocabulary_sources=vocabulary_sources,
-            enable_vocabulary_lint=bool(
-                prompt_config.get("coach_vocabulary_lint_enabled") is True
-            ),
-        )
-
     return {
         **generation,
-        "visible_response_text": visible_text,
-        "coach_control": coach_control,
-        "coach_lint_regenerated": regenerated,
-        "coach_lint_violations": lint_violations,
+        "visible_response_text": visible,
+        "coach_control": control,
+        "coach_lint_regenerated": bool(attempt),
+        "coach_lint_violations": violations,
     }
 
 
-def _vocabulary_sources(
-    *,
-    body: CoachRequest,
-    history: list[dict[str, str]],
-    diary_content: str | None,
-    memory_context_block: str | None,
-) -> list[str | None]:
-    return [
-        *(item["content"] for item in history if item.get("role") == "user"),
-        diary_content,
-        memory_context_block,
-        body.message,
-    ]
+async def _checked_sentences(parts, state):
+    """Yield checked prefixes with their raw source, then a final raw snapshot."""
+    raw = emitted = ""
+    async for part in parts:
+        raw += part
+        visible = _visible(raw)
+        offset = len(emitted)
+        for end in re.finditer(r"[。！？!?]|\n", visible[offset:]):
+            # Recompute against the stable slice start even after a yield.
+            prefix = visible[: offset + end.end()].rstrip()
+            if len(prefix) <= len(emitted):
+                continue
+            if coach_response_lint.requires_regeneration(_safety(prefix, state)):
+                yield None, raw
+                return
+            emitted = prefix
+            yield emitted, raw
+    yield None, raw
 
 
 async def _try_update_summary(
@@ -629,6 +631,10 @@ async def chat_stream(
     history, memory_context_block = await _load_context(
         db, messages_ref, user_id, session_id
     )
+    prompt_config = coach_routing.route_config(
+        prompt_config, body.message, history, session_data.get("coach_state")
+    )
+    model = _coach_model(prompt_config)
     phase_context_block = coach_phase_service.build_phase_context(
         session_data,
         config=prompt_config,
@@ -662,22 +668,54 @@ async def chat_stream(
         generation_started = perf_counter()
         generation = None
         try:
+            emitted = ""
+            first_ms = None
+            initial = None
+            state = session_data.get("coach_state")
             async with asyncio.timeout(settings.coach_stream_timeout_seconds):
+                if prompt_config.get(
+                    "use_gemini_fallback", settings.use_gemini_fallback
+                ) and not prompt_config.get("use_langgraph"):
+                    parts = coach_service.chat_stream(
+                        user_message=body.message,
+                        history=history,
+                        diary_content=effective_diary_content,
+                        context_block=context_block,
+                        system_prompt=system_prompt,
+                        config=prompt_config,
+                    )
+                    async with aclosing(parts):
+                        async for prefix, initial in _checked_sentences(parts, state):
+                            if prefix is None:
+                                break
+                            delta = prefix[len(emitted) :]
+                            emitted = prefix
+                            if first_ms is None:
+                                first_ms = round((perf_counter() - started) * 1000)
+                            yield f"data: {json.dumps({'chunk': delta})}\n\n"
                 generation = await _generate_linted_coach_response(
                     body=body,
                     history=history,
                     diary_content=effective_diary_content,
                     context_block=context_block,
-                    memory_context_block=memory_context_block,
                     system_prompt=system_prompt,
                     prompt_config=prompt_config,
-                    raw_state=session_data.get("coach_state"),
+                    raw_state=state,
+                    initial=initial,
+                    emitted=emitted,
+                    attempt_started=generation_started,
                 )
-            visible_response_text = str(generation["visible_response_text"])
+            visible_response_text = str(generation["visible_response_text"])[
+                len(emitted) :
+            ]
             ready = perf_counter()
             logger.info(
                 "coach response ready",
                 extra={
+                    "first_chunk_ms": first_ms
+                    if first_ms is not None
+                    else round((ready - started) * 1000),
+                    "model": model,
                     "prepare_ms": round((generation_started - started) * 1000),
                     "generate_and_check_ms": round((ready - generation_started) * 1000),
                     "ready_ms": round((ready - started) * 1000),
@@ -734,7 +772,7 @@ async def chat_stream(
                         "role": "assistant",
                         "content": visible_response_text,
                         "metadata": {
-                            "model": settings.claude_model,
+                            "model": model,
                             "streamed": True,
                             "prompt_version_id": prompt_version_id,
                             "coach_control": coach_control,

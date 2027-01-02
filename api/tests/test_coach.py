@@ -202,7 +202,7 @@ def test_coach_creates_task_from_permitted_triage_report(
     assert update_payload["coach_state"]["items"][0]["task_id"]
 
 
-def test_coach_regenerates_once_when_response_lint_fails(
+def test_coach_regenerates_once_for_unsupported_guarantee(
     auth_client,
     mock_firestore,
 ):
@@ -268,11 +268,16 @@ def test_coach_regenerates_once_when_response_lint_fails(
 def test_coach_stream_filters_control_block(auth_client, mock_firestore):
     """SSE should not stream the hidden control block to the client."""
 
+    async def stream(**kwargs):
+        assert kwargs["config"]["gemini_model_coach"] == "gemini-2.5-flash"
+        yield "そう感じ"
+        yield "たんだね。まず、"
+        yield "一息。\n<con"
+        yield 'trol>{"phase":"acknowledge",'
+        yield '"phase_complete":true,"route":"triage","report":{}}</control>'
+
     with (
-        patch(
-            "app.routers.coach.coach_service.chat",
-            new_callable=AsyncMock,
-        ) as mock_chat,
+        patch("app.routers.coach.coach_service.chat_stream", stream),
         patch(
             "app.routers.coach.context_service.build_context_block",
             new_callable=AsyncMock,
@@ -303,10 +308,6 @@ def test_coach_stream_filters_control_block(auth_client, mock_firestore):
             },
             "prompt-v1",
         )
-        mock_chat.return_value = (
-            'そう感じたんだね。\n\n<control>{"phase":"acknowledge",'
-            '"phase_complete":true,"route":"triage","report":{}}</control>'
-        )
         response = auth_client.post("/coach/stream", json={"message": "今日は疲れた"})
 
     assert response.status_code == 200
@@ -317,7 +318,11 @@ def test_coach_stream_filters_control_block(auth_client, mock_firestore):
         data = json.loads(line.removeprefix("data: "))
         if "chunk" in data:
             chunks.append(data["chunk"])
-    assert "".join(chunks) == "そう感じたんだね。"
+    assert chunks == ["そう感じたんだね。", "まず、一息。"]
+    write = mock_firestore._mock_subcollection.document.return_value.set
+    stored = write.await_args_list[-1].args[0]
+    assert stored["content"] == "".join(chunks)
+    assert stored["metadata"]["model"] == "gemini-2.5-flash"
     assert "<control>" not in response.text
     update_payload = mock_firestore._mock_doc.update.await_args.args[0]
     assert update_payload["coach_state"]["phase"] == "triage"
@@ -367,7 +372,7 @@ def test_coach_stream_regenerates_before_streaming(auth_client, mock_firestore):
             {
                 "system_prompt": "system prompt",
                 "use_langgraph": False,
-                "use_gemini_fallback": True,
+                "use_gemini_fallback": False,
             },
             "prompt-v1",
         )

@@ -188,23 +188,26 @@ async def chat_stream(
         context_block=context_block,
     )
 
-    client = _get_gemini_client()
+    client = await asyncio.to_thread(_get_gemini_client)
     contents = _build_gemini_contents(content, history)
-    stream = client.models.generate_content_stream(
-        model=_config_value(config, "gemini_model_coach", settings.gemini_model_coach),
-        contents=contents,
-        config=genai_types.GenerateContentConfig(
-            system_instruction=system_prompt or SYSTEM_PROMPT,
-            max_output_tokens=_config_max_tokens(config),
-            temperature=float(
-                _config_value(config, "temperature", settings.claude_temperature)
+    async with client.aio as aio:
+        stream = await aio.models.generate_content_stream(
+            model=_config_value(
+                config, "gemini_model_coach", settings.gemini_model_coach
             ),
-        ),
-    )
-    for chunk in stream:
-        text = getattr(chunk, "text", None)
-        if text:
-            yield text
+            contents=contents,
+            config=genai_types.GenerateContentConfig(
+                system_instruction=system_prompt or SYSTEM_PROMPT,
+                max_output_tokens=_config_max_tokens(config),
+                temperature=float(
+                    _config_value(config, "temperature", settings.claude_temperature)
+                ),
+            ),
+        )
+        async for chunk in stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
 
 
 async def quick_text(
