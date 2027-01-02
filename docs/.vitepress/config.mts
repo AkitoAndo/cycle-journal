@@ -59,7 +59,7 @@ export default defineConfig({
             text: '#37 デプロイメントセットアップ',
             collapsed: true,
             items: [
-              { text: '進行表 (README)', link: '/guides/37-deployment-setup/' },
+              { text: '進行表', link: '/guides/37-deployment-setup/' },
               { text: '01. App Store Connect IAP', link: '/guides/37-deployment-setup/01-app-store-connect-iap' },
               { text: '02. IAP Key と Secret Manager', link: '/guides/37-deployment-setup/02-iap-key-secret-manager' },
               { text: '03. Apple PKI ルート証明書', link: '/guides/37-deployment-setup/03-apple-root-certs' },

@@ -16,7 +16,6 @@
 | ログ | `MeditationStore` / `MeditationLog` を利用して呼吸ログをローカル保存 |
 | 履歴 | `SessionHistoryView` で対話履歴と呼吸履歴をタブ表示。会話履歴は `/sessions` と連携済み |
 
-`MeditationView` は汎用タイマーとして残しているが、Coach 画面中央アイコンから開く主導線は `BreathingSessionView` に切り替え済み。
 
 ## 実装結果
 
