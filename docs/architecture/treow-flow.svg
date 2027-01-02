@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1120" viewBox="0 0 1200 1120" role="img" aria-labelledby="title desc"><title id="title">Treow｜書く、相談する、振り返る</title><desc id="desc">日記とメモは端末に保存してから同期します。相談はサーバーから回答を受け取ります。</desc><defs><radialGradient id="ambient" cx="10%" cy="0%" r="98%"><stop stop-color="#382D22"/><stop offset="0.8" stop-color="#111215"/></radialGradient></defs>
+<rect x="0" y="0" width="1200" height="1120" rx="0" fill="url(#ambient)" stroke="none" stroke-width="1.5"/>
+<text x="62" y="62" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="19" fill="#E8C793">T R E O W     /     iOS  26+</text>
+<text x="1138" y="62" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="end" font-size="19" fill="#C1BEB8">v1.0.14</text>
+<text x="60" y="128" font-family="Hiragino Sans, sans-serif" font-weight="700" text-anchor="start" font-size="46" fill="#FFF9EF">書く、相談する、振り返る</text>
+<rect x="60" y="179" width="320" height="130" rx="22" fill="#242321" stroke="#4A443B" stroke-width="1.5"/>
+<text x="85" y="230" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="19" fill="#E8C793">01</text>
+<text x="133" y="230" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="27" fill="#FFF9EF">初回の練習</text>
+<text x="85" y="275" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="20" fill="#C1BEB8">回答例で体験。保存なし</text>
+<rect x="440" y="179" width="320" height="130" rx="22" fill="#242321" stroke="#4A443B" stroke-width="1.5"/>
+<text x="465" y="230" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="19" fill="#E8C793">02</text>
+<text x="513" y="230" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="27" fill="#FFF9EF">サインイン</text>
+<text x="465" y="275" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="20" fill="#C1BEB8">Apple  /  Google</text>
+<rect x="820" y="179" width="320" height="130" rx="22" fill="#242321" stroke="#4A443B" stroke-width="1.5"/>
+<text x="845" y="230" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="19" fill="#E8C793">03</text>
+<text x="893" y="230" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="27" fill="#FFF9EF">書く</text>
+<text x="845" y="275" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="20" fill="#C1BEB8">日記・メモ・相談</text>
+<path d="M392 244h36m-9 -8 9 8-9 8" stroke="#E8C793" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M772 244h36m-9 -8 9 8-9 8" stroke="#E8C793" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M980 309v31Q980 357 963 357H776" stroke="#E8C793" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M785 349l-9 8 9 8" stroke="#E8C793" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<text x="61" y="364" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="18" fill="#C1BEB8">初回の練習はスキップできます。</text>
+<rect x="435" y="328" width="330" height="107" rx="28" fill="#332B20" stroke="#937B54" stroke-width="1.5"/>
+<text x="600" y="372" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="middle" font-size="27" fill="#E8C793">端末で振り分け</text>
+<text x="600" y="409" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="middle" font-size="19" fill="#FFF9EF">自動判定または手動指定</text>
+<path d="M550 435v19Q550 469 535 469H334Q318 469 318 485V505" stroke="#8DDBBF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M310 497l8 8 8-8" stroke="#8DDBBF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<rect x="60" y="516" width="516" height="336" rx="28" fill="#162624" stroke="#36544B" stroke-width="1.5"/>
+<text x="94" y="570" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="30" fill="#8DDBBF">日記・メモ</text>
+<text x="533" y="568" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="middle" font-size="20" fill="#8DDBBF">A</text>
+<path d="M94 593h448" stroke="#36544B" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+<path d="M112 649v103" stroke="#36544B" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+<circle cx="112" cy="635" r="7" fill="#8DDBBF"/><circle cx="112" cy="770" r="7" fill="#8DDBBF"/><text x="144" y="644" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="24" fill="#FFF9EF">まず端末に保存</text>
+<text x="144" y="678" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="19" fill="#C1BEB8">メモはタグで区別</text>
+<text x="144" y="725" font-family="Hiragino Sans, sans-serif" font-weight="500" text-anchor="start" font-size="18" fill="#8DDBBF">POST  /journals/sync</text>
+<text x="144" y="780" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="24" fill="#FFF9EF">記録を同期</text>
+<text x="144" y="815" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="19" fill="#C1BEB8">変更分を次の通信で反映</text>
+<path d="M318 852v23Q318 892 336 892H534Q550 892 550 909V924" stroke="#8DDBBF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M542 916l8 8 8-8" stroke="#8DDBBF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M650 435v19Q650 469 665 469H866Q882 469 882 485V505" stroke="#A7C5FF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M874 497l8 8 8-8" stroke="#A7C5FF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<rect x="624" y="516" width="516" height="336" rx="28" fill="#1A2231" stroke="#3C4B66" stroke-width="1.5"/>
+<text x="658" y="570" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="30" fill="#A7C5FF">相談</text>
+<text x="1097" y="568" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="middle" font-size="20" fill="#A7C5FF">B</text>
+<path d="M658 593h448" stroke="#3C4B66" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+<path d="M676 649v103" stroke="#3C4B66" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+<circle cx="676" cy="635" r="7" fill="#A7C5FF"/><circle cx="676" cy="770" r="7" fill="#A7C5FF"/><text x="708" y="644" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="24" fill="#FFF9EF">質問を送信</text>
+<text x="708" y="678" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="19" fill="#C1BEB8">会話の履歴を参照</text>
+<text x="708" y="725" font-family="Hiragino Sans, sans-serif" font-weight="500" text-anchor="start" font-size="18" fill="#A7C5FF">POST  /coach/stream</text>
+<text x="708" y="780" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="24" fill="#FFF9EF">AIの回答を表示</text>
+<text x="708" y="815" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="19" fill="#C1BEB8">端末に会話を保存</text>
+<path d="M882 852v23Q882 892 864 892H666Q650 892 650 909V924" stroke="#A7C5FF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<path d="M642 916l8 8 8-8" stroke="#A7C5FF" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+<rect x="60" y="935" width="1080" height="134" rx="28" fill="#25231F" stroke="#51483A" stroke-width="1.5"/>
+<text x="100" y="999" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="21" fill="#E8C793">04</text>
+<text x="156" y="1000" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="start" font-size="32" fill="#FFF9EF">振り返る</text>
+<text x="100" y="1039" font-family="Hiragino Sans, sans-serif" font-weight="400" text-anchor="start" font-size="20" fill="#C1BEB8">日付で探す</text>
+<rect x="459" y="971" width="265" height="62" rx="31" fill="#322F29" stroke="#66563E" stroke-width="1.5"/>
+<text x="591" y="1011" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="middle" font-size="22" fill="#E8C793">相談を続ける</text>
+<rect x="751" y="971" width="344" height="62" rx="31" fill="#322F29" stroke="#66563E" stroke-width="1.5"/>
+<text x="923" y="1011" font-family="Hiragino Sans, sans-serif" font-weight="600" text-anchor="middle" font-size="22" fill="#E8C793">回答を日記に残す</text>
+</svg>

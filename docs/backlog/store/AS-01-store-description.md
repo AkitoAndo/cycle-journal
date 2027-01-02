@@ -13,7 +13,7 @@
 | 領域 | 状況 |
 |------|------|
 | アプリ機能 | 日記、タスク、AIコーチ、認証、課金導線、オンボーディングは実装済み |
-| 瞑想/呼吸 | 呼吸セッションは `BreathingSessionView` で実装済み。汎用の `MeditationView` も残存 |
+| 瞑想/呼吸 | 呼吸セッションは `BreathingSessionView` で実装済み。 |
 | App Store 手順 | `docs/guides/app-store-release.md` と `docs/guides/37-deployment-setup/` に手順あり |
 | Legal URL | `PaywallView` の利用規約/プライバシーポリシー URL 差し替えは別途必要 |
 | 掲載文 | このページに App Store Connect 入力項目単位で整理済み |

@@ -440,34 +440,6 @@ struct SettingsView: View {
     }
 }
 
-// MARK: - Web Document View
-
-struct WebDocumentView: View {
-    let title: String
-    let urlString: String
-
-    @Environment(\.dismiss) var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack {
-                Text("ここに\(title)が表示されます")
-                    .foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完了") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Data Export View
 
 struct DataExportView: View {

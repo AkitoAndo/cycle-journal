@@ -270,34 +270,4 @@ struct TabBarButton: View {
     }
 }
 
-// MARK: - Placeholders
-
-private struct CoachView_Placeholder: View {
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Text("Coach MVP").font(DesignSystem.Fonts.sectionTitle)
-                Text("ここにコーチ画面が入ります。")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .navigationTitle("Coach")
-        }
-    }
-}
-
-private struct SettingsView_Placeholder: View {
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Text("Settings MVP").font(DesignSystem.Fonts.sectionTitle)
-                Text("ここに設定画面が入ります。")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .navigationTitle("Settings")
-        }
-    }
-}
-
 struct LegacyWorkspace: View { var body:some View {ContentView(legacy:true)} }

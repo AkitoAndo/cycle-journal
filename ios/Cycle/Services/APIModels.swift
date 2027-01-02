@@ -164,11 +164,6 @@ struct JournalData: Decodable {
     var quotedEntryId: String? = nil
 }
 
-struct JournalListData: Decodable {
-    let journals: [JournalData]
-    let total: Int
-}
-
 struct JournalSyncData: Decodable {
     let journals: [JournalData]
     let serverTime: Date

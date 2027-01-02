@@ -8,7 +8,7 @@ API仕様の正式な定義は `docs/api/openapi.yaml` を参照。ここでは�
 |------|------|
 | スタイル | REST |
 | バージョニング | なし（後方互換性を維持、破壊的変更時は新エンドポイント追加） |
-| 認証 | Sign in with Apple JWT → FastAPI ミドルウェアで検証 |
+| 認証 | アプリ用のアクセストークン |
 | 仕様書 | OpenAPI 3.0 (`openapi.yaml`が単一の真実) |
 
 ### なぜRESTか
@@ -54,30 +54,20 @@ GraphQLは個人プロジェクトのスコープではオーバー。Cloud Run�
 
 ## 認証フロー
 
-```
-1. iOS: Sign in with Apple で identityToken 取得
-2. iOS → API: Authorization: Bearer {identityToken}
-3. FastAPI ミドルウェア: Apple公開鍵でJWT検証
-4. 検証OK → ルーターハンドラ実行
-```
+1. iOSアプリは、Appleの認証情報を `POST /auth/verify` に送ります。Googleの場合は `POST /auth/google` に送ります。
+2. APIは認証情報を検証し、アクセストークンと更新用のトークンを発行します。
+3. 認証が必要な操作では、アプリがアクセストークンを `Authorization` ヘッダーに付けます。トークンの更新には `POST /auth/refresh` を使います。
 
-## エンドポイント一覧
+## 主なエンドポイント
 
 | Method | Path | 説明 |
-|--------|------|------|
-| GET | `/health` | ヘルスチェック |
-| POST | `/auth/verify` | Apple IDトークン検証 |
-| POST | `/coach` | コーチとの会話 |
-| GET | `/sessions` | セッション一覧 |
-| POST | `/sessions` | セッション作成 |
-| GET | `/sessions/{session_id}` | セッション詳細 |
-| DELETE | `/sessions/{session_id}` | セッション削除 |
-| GET | `/tasks` | タスク一覧 |
-| POST | `/tasks` | タスク作成 |
-| PUT | `/tasks/{task_id}` | タスク更新 |
-| DELETE | `/tasks/{task_id}` | タスク削除 |
-| POST | `/tasks/{task_id}/reflection` | ふりかえり登録 |
-| GET | `/users/me` | 自分のユーザー情報 |
+| --- | --- | --- |
+| POST | `/journals/sync` | 日記とメモの同期 |
+| POST | `/coach/stream` | 相談への応答をイベントストリームで返す |
+| GET | `/sessions` | 相談の一覧 |
+| GET | `/sessions/{session_id}` | 相談の詳細 |
+| GET | `/tasks` | タスクの一覧 |
+| GET | `/users/me` | 利用者情報 |
 
 ## コーチ応答メタデータ
 
