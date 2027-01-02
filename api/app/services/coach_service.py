@@ -4,6 +4,7 @@
 settings.use_gemini_fallback=True のとき Vertex AI Gemini に切り替わる。
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import anthropic
@@ -91,9 +92,11 @@ async def chat(
         context_block=context_block,
     )
 
-    if bool(_config_value(config, "use_gemini_fallback", settings.use_gemini_fallback)):
-        return _chat_gemini(content, history, system_prompt, config)
-    return _chat_claude(content, history, system_prompt, config)
+    use_gemini = _config_value(
+        config, "use_gemini_fallback", settings.use_gemini_fallback
+    )
+    generate = _chat_gemini if use_gemini else _chat_claude
+    return await asyncio.to_thread(generate, content, history, system_prompt, config)
 
 
 def _chat_claude(
@@ -185,23 +188,26 @@ async def chat_stream(
         context_block=context_block,
     )
 
-    client = _get_gemini_client()
+    client = await asyncio.to_thread(_get_gemini_client)
     contents = _build_gemini_contents(content, history)
-    stream = client.models.generate_content_stream(
-        model=_config_value(config, "gemini_model_coach", settings.gemini_model_coach),
-        contents=contents,
-        config=genai_types.GenerateContentConfig(
-            system_instruction=system_prompt or SYSTEM_PROMPT,
-            max_output_tokens=_config_max_tokens(config),
-            temperature=float(
-                _config_value(config, "temperature", settings.claude_temperature)
+    async with client.aio as aio:
+        stream = await aio.models.generate_content_stream(
+            model=_config_value(
+                config, "gemini_model_coach", settings.gemini_model_coach
             ),
-        ),
-    )
-    for chunk in stream:
-        text = getattr(chunk, "text", None)
-        if text:
-            yield text
+            contents=contents,
+            config=genai_types.GenerateContentConfig(
+                system_instruction=system_prompt or SYSTEM_PROMPT,
+                max_output_tokens=_config_max_tokens(config),
+                temperature=float(
+                    _config_value(config, "temperature", settings.claude_temperature)
+                ),
+            ),
+        )
+        async for chunk in stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
 
 
 async def quick_text(
@@ -212,6 +218,17 @@ async def quick_text(
     config: dict | None = None,
 ) -> str:
     """Run a short extraction/summarization task on the quick model."""
+    return await asyncio.to_thread(
+        _quick_text, prompt, max_tokens, system_prompt, config
+    )
+
+
+def _quick_text(
+    prompt: str,
+    max_tokens: int,
+    system_prompt: str | None,
+    config: dict | None,
+) -> str:
     if bool(_config_value(config, "use_gemini_fallback", settings.use_gemini_fallback)):
         client = _get_gemini_client()
         response = client.models.generate_content(

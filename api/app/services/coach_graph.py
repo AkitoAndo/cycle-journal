@@ -9,6 +9,7 @@ Nodes:
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -300,7 +301,7 @@ async def run_coach_flow(
         "temperature": config.get("temperature") or settings.claude_temperature,
     }
 
-    result = graph.invoke(initial_state)
+    result = await asyncio.to_thread(graph.invoke, initial_state)
 
     return {
         "response": result["response"],

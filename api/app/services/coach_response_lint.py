@@ -17,6 +17,8 @@ PHASE_SENTENCE_LIMITS = {
     "reflection": 2,
 }
 
+GUARANTEES = ("大丈夫", "安心してください", "きっとうまく")
+
 FORBIDDEN_PATTERNS = {
     "praise_or_evaluation": (
         "すごい",
@@ -45,9 +47,7 @@ FORBIDDEN_PATTERNS = {
         "症状",
     ),
     "guarantee_or_comfort": (
-        "大丈夫",
-        "安心してください",
-        "きっとうまく",
+        *GUARANTEES,
         "頑張って",
     ),
     "interpretation": (
@@ -64,6 +64,17 @@ QUESTION_PATTERNS = re.compile(r"(ですか|ますか|でしょうか|だろう�
 SENTENCE_SPLIT_RE = re.compile(r"[^。！？!?\n]+[。！？!?]?")
 
 
+SAFETY_VIOLATIONS = {
+    *(f"forbidden_diagnosis:{marker}" for marker in FORBIDDEN_PATTERNS["diagnosis"]),
+    *(f"forbidden_guarantee_or_comfort:{marker}" for marker in GUARANTEES),
+}
+
+
+def requires_regeneration(violations: list[str]) -> bool:
+    """Reserve automatic retries for diagnosis and unsupported guarantees."""
+    return not SAFETY_VIOLATIONS.isdisjoint(violations)
+
+
 def lint_visible_response(
     visible_text: str,
     *,
@@ -71,17 +82,26 @@ def lint_visible_response(
     control: dict[str, Any] | None,
     vocabulary_sources: list[str | None] | None = None,
     enable_vocabulary_lint: bool = False,
+    safety_only: bool = False,
 ) -> list[str]:
     """Return mechanical lint violations for a user-visible coach response."""
     if _is_layer8(control):
         return []
+
+    violations: list[str] = []
+    for category, patterns in FORBIDDEN_PATTERNS.items():
+        hit = next((pattern for pattern in patterns if pattern in visible_text), None)
+        if hit:
+            violations.append(f"forbidden_{category}:{hit}")
+
+    if safety_only:
+        return [v for v in violations if v in SAFETY_VIOLATIONS]
 
     state = coach_phase_service.normalize_state(raw_state)
     phase = coach_phase_service.normalize_phase(
         control.get("phase") if control else None
     ) or state["phase"]
     sentences = _split_sentences(visible_text)
-    violations: list[str] = []
 
     sentence_limit = PHASE_SENTENCE_LIMITS[phase]
     if len(sentences) > sentence_limit:
@@ -97,11 +117,6 @@ def lint_visible_response(
     question_limit = 0 if phase == "reflection" else 1
     if question_count > question_limit:
         violations.append(f"question_count>{question_limit} ({question_count})")
-
-    for category, patterns in FORBIDDEN_PATTERNS.items():
-        hit = next((pattern for pattern in patterns if pattern in visible_text), None)
-        if hit:
-            violations.append(f"forbidden_{category}:{hit}")
 
     if enable_vocabulary_lint:
         violations.extend(
