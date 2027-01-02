@@ -5,6 +5,7 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -92,21 +93,8 @@ async def chat(
 
     # 過去のメッセージ履歴を取得
     messages_ref = session_doc.collection("messages")
-    history_query = messages_ref.order_by("created_at").limit(
-        settings.coach_context_history_max_messages
-    )
-    history_docs = [doc async for doc in history_query.stream()]
-    history = context_service.trim_history(
-        [
-            {"role": doc.get("role"), "content": doc.get("content")}
-            for doc in history_docs
-        ]
-    )
-
-    memory_context_block = await context_service.build_context_block(
-        db,
-        user_id=user_id,
-        current_session_id=session_id,
+    history, memory_context_block = await _load_context(
+        db, messages_ref, user_id, session_id
     )
     phase_context_block = coach_phase_service.build_phase_context(
         session_data,
@@ -248,6 +236,29 @@ async def chat(
     }
 
 
+async def _load_history(messages_ref) -> list[dict[str, str]]:
+    history_query = messages_ref.order_by("created_at").limit(
+        settings.coach_context_history_max_messages
+    )
+    history_docs = [doc async for doc in history_query.stream()]
+    return context_service.trim_history(
+        [
+            {"role": doc.get("role"), "content": doc.get("content")}
+            for doc in history_docs
+        ]
+    )
+
+
+async def _load_context(db: AsyncClient, messages_ref, user_id: str, session_id: str):
+    history, memory = await asyncio.gather(
+        _load_history(messages_ref),
+        context_service.build_context_block(
+            db, user_id=user_id, current_session_id=session_id
+        ),
+    )
+    return history, memory
+
+
 async def _ensure_session(
     db: AsyncClient,
     user_id: str,
@@ -349,6 +360,14 @@ async def _generate_coach_response(
     }
 
 
+def _rule_family(violation: str) -> str:
+    families = ("sentence_count", "question_count", "new_content_word", "forbidden_")
+    for family in families:
+        if violation.startswith(family):
+            return family.rstrip("_")
+    return "sentence_length" if violation.startswith("sentence_") else "other"
+
+
 async def _generate_linted_coach_response(
     *,
     body: CoachRequest,
@@ -360,6 +379,7 @@ async def _generate_linted_coach_response(
     prompt_config: dict[str, Any],
     raw_state: Any,
 ) -> dict[str, Any]:
+    attempt_started = perf_counter()
     generation = await _generate_coach_response(
         body=body,
         history=history,
@@ -390,6 +410,14 @@ async def _generate_linted_coach_response(
     regenerated = False
 
     if lint_violations:
+        # Only record rule families. Violation details can contain user words.
+        logger.info(
+            "coach regeneration",
+            extra={
+                "first_attempt_ms": round((perf_counter() - attempt_started) * 1000),
+                "rules": sorted({_rule_family(v) for v in lint_violations}),
+            },
+        )
         retry_context_block = context_service.join_context_blocks(
             [
                 context_block,
@@ -560,6 +588,7 @@ async def chat_stream(
     db: AsyncClient = Depends(get_firestore),
 ):
     """Server-Sent Events で chunk 単位に応答を返す."""
+    started = perf_counter()
     _validate_input_size(body.message)
     now = datetime.now(UTC)
     session_id, session_doc, session_data = await _ensure_session(
@@ -597,20 +626,8 @@ async def chat_stream(
         return StreamingResponse(fixed_event_source(), media_type="text/event-stream")
 
     messages_ref = session_doc.collection("messages")
-    history_query = messages_ref.order_by("created_at").limit(
-        settings.coach_context_history_max_messages
-    )
-    history_docs = [doc async for doc in history_query.stream()]
-    history = context_service.trim_history(
-        [
-            {"role": doc.get("role"), "content": doc.get("content")}
-            for doc in history_docs
-        ]
-    )
-    memory_context_block = await context_service.build_context_block(
-        db,
-        user_id=user_id,
-        current_session_id=session_id,
+    history, memory_context_block = await _load_context(
+        db, messages_ref, user_id, session_id
     )
     phase_context_block = coach_phase_service.build_phase_context(
         session_data,
@@ -642,6 +659,7 @@ async def chat_stream(
     async def event_source():
         # SSE 起動メッセージ
         yield f"event: session\ndata: {json.dumps({'session_id': session_id})}\n\n"
+        generation_started = perf_counter()
         generation = None
         try:
             async with asyncio.timeout(settings.coach_stream_timeout_seconds):
@@ -656,6 +674,16 @@ async def chat_stream(
                     raw_state=session_data.get("coach_state"),
                 )
             visible_response_text = str(generation["visible_response_text"])
+            ready = perf_counter()
+            logger.info(
+                "coach response ready",
+                extra={
+                    "prepare_ms": round((generation_started - started) * 1000),
+                    "generate_and_check_ms": round((ready - generation_started) * 1000),
+                    "ready_ms": round((ready - started) * 1000),
+                    "regenerated": generation.get("coach_lint_regenerated"),
+                },
+            )
             if visible_response_text:
                 yield f"data: {json.dumps({'chunk': visible_response_text})}\n\n"
         except TimeoutError:

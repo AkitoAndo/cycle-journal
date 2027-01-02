@@ -4,6 +4,7 @@
 settings.use_gemini_fallback=True のとき Vertex AI Gemini に切り替わる。
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import anthropic
@@ -91,9 +92,11 @@ async def chat(
         context_block=context_block,
     )
 
-    if bool(_config_value(config, "use_gemini_fallback", settings.use_gemini_fallback)):
-        return _chat_gemini(content, history, system_prompt, config)
-    return _chat_claude(content, history, system_prompt, config)
+    use_gemini = _config_value(
+        config, "use_gemini_fallback", settings.use_gemini_fallback
+    )
+    generate = _chat_gemini if use_gemini else _chat_claude
+    return await asyncio.to_thread(generate, content, history, system_prompt, config)
 
 
 def _chat_claude(
@@ -212,6 +215,17 @@ async def quick_text(
     config: dict | None = None,
 ) -> str:
     """Run a short extraction/summarization task on the quick model."""
+    return await asyncio.to_thread(
+        _quick_text, prompt, max_tokens, system_prompt, config
+    )
+
+
+def _quick_text(
+    prompt: str,
+    max_tokens: int,
+    system_prompt: str | None,
+    config: dict | None,
+) -> str:
     if bool(_config_value(config, "use_gemini_fallback", settings.use_gemini_fallback)):
         client = _get_gemini_client()
         response = client.models.generate_content(
